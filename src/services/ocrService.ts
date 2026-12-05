@@ -76,19 +76,103 @@ export async function compressImage(
 }
 
 /**
+ * Preprocesses an image in the browser for maximum OCR legibility on dot-matrix / thermal slips:
+ * - Upscales small/narrow photos so characters are crisp for Tesseract
+ * - Adds white margin padding so edge rows aren't clipped
+ * - Applies gentle grayscale contrast enhancement and outputs lossless PNG
+ */
+export async function preprocessImageForOcr(imageDataUrl: string): Promise<string> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    return imageDataUrl;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+
+    img.onload = () => {
+      try {
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        if (!srcW || !srcH) {
+          resolve(imageDataUrl);
+          return;
+        }
+
+        // Upscale narrow receipt photos (e.g. 472px wide) so dot-matrix glyphs are ~2x sharper
+        const targetMinWidth = 1100;
+        const maxOutDim = 2400;
+        let scale = srcW < targetMinWidth ? Math.min(2.4, targetMinWidth / srcW) : 1;
+        if (Math.max(srcW, srcH) * scale > maxOutDim) {
+          scale = maxOutDim / Math.max(srcW, srcH);
+        }
+
+        const drawW = Math.round(srcW * scale);
+        const drawH = Math.round(srcH * scale);
+        const pad = 32;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = drawW + pad * 2;
+        canvas.height = drawH + pad * 2;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(imageDataUrl);
+          return;
+        }
+
+        // White border prevents edge clipping and eliminates black letterbox distraction at borders
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, pad, pad, drawW, drawH);
+
+        // Gentle grayscale contrast stretch while preserving anti-aliased dot-matrix strokes
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = imgData.data;
+        const contrast = 1.35;
+        for (let i = 0; i < d.length; i += 4) {
+          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          let enhanced = (gray - 128) * contrast + 128;
+          if (enhanced < 0) enhanced = 0;
+          else if (enhanced > 255) enhanced = 255;
+          d[i] = enhanced;
+          d[i + 1] = enhanced;
+          d[i + 2] = enhanced;
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(imageDataUrl);
+      }
+    };
+
+    img.onerror = () => resolve(imageDataUrl);
+    img.src = imageDataUrl;
+  });
+}
+
+/**
  * Normalizes common OCR misreadings of digits and decimal spacing,
  * especially for dot-matrix/thermal print receipts and 7-segment displays.
  */
 export function cleanOcrText(raw: string): string {
   let text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
-  // Replace typical OCR letter-to-number confusions inside or adjacent to numeric tokens
+  // Replace typical OCR letter-to-number confusions strictly within numeric tokens (never bridging across spaces)
+  text = text.replace(/\b[oO][lI|]\b/g, '01');
+  text = text.replace(/\b([0-2])[lI|]\b/g, '$11');
   text = text.replace(/(\d)[oO](\d)/g, '$10$2').replace(/(\d)[oO](\d)/g, '$10$2');
-  text = text.replace(/([0-9])\s*([oO])\b/g, '$10');
-  text = text.replace(/\b([oO])\s*([0-9])/g, '0$2');
-  text = text.replace(/([0-9])\s*([sS])\b/g, '$15');
-  text = text.replace(/([0-9])\s*([bB])\b/g, '$18');
-  text = text.replace(/([0-9])\s*([lI|])\s*([0-9])/g, '$11$3');
+  text = text.replace(/(\d)[oO]\b/g, '$10');
+  text = text.replace(/\b[oO](\d)/g, '0$1');
+  text = text.replace(/(\d)[sS]\b/g, '$15');
+  text = text.replace(/(\d)[sS](\d)/g, '$15$2');
+  text = text.replace(/(\d)[bB]\b/g, '$18');
+  text = text.replace(/(\d)[bB](\d)/g, '$18$2');
+  text = text.replace(/(\d)[lI|](\d)/g, '$11$2');
+  // Turn standalone column-separator pipes between numbers ("01 | 42.100") into whitespace
+  text = text.replace(/(\d)\s+[|]\s+(\d)/g, '$1 $2');
 
   // Commas between digits are often decimal points on thermal receipts: "30,500" -> "30.500"
   text = text.replace(/(\d+),(\d+)/g, '$1.$2');
@@ -251,6 +335,7 @@ export function extractWeightsFromText(text: string): {
   const bodyLines = extractBagTableLines(cleaned);
   const maxAllowedSerial = totalBagsDetected ? Math.max(totalBagsDetected, 1) : 300;
   const bagMap = new Map<number, string>();
+  const unmatchedLineWeights: string[] = [];
 
   // Row-aware serial + weight pairing:
   // Handles:
@@ -262,6 +347,7 @@ export function extractWeightsFromText(text: string): {
     const safeLine = stripDatesAndTimes(rawLine);
     pairRegex.lastIndex = 0;
     let pm: RegExpExecArray | null;
+    let matchedOnLine = false;
 
     while ((pm = pairRegex.exec(safeLine)) !== null) {
       const sNo = parseInt(pm[1], 10);
@@ -271,9 +357,22 @@ export function extractWeightsFromText(text: string): {
       const numericVal = parseFloat(formatted);
 
       if (sNo >= 1 && sNo <= maxAllowedSerial && isValidBagWeightValue(numericVal) && intVal >= MIN_BAG_WEIGHT_KG && intVal <= MAX_BAG_WEIGHT_KG) {
+        matchedOnLine = true;
         // Prefer overwriting only if not already set, or keep first valid match for that serial
         if (!bagMap.has(sNo)) {
           bagMap.set(sNo, formatted);
+        }
+      }
+    }
+
+    // Track standalone decimal weights on lines whose serial number was dropped/garbled
+    if (!matchedOnLine) {
+      const lineWeights = safeLine.matchAll(/(?:^|[^\d.])(\d{2}\.\d{1,3})\s*(?:kg)?(?=[^\d.]|$)/gi);
+      for (const wm of lineWeights) {
+        const [intPart, decPart] = wm[1].split('.');
+        const formatted = formatWeight(intPart, decPart);
+        if (isValidBagWeightValue(parseFloat(formatted))) {
+          unmatchedLineWeights.push(formatted);
         }
       }
     }
@@ -350,6 +449,21 @@ export function extractWeightsFromText(text: string): {
     const validKeys = Array.from(bagMap.keys()).sort((a, b) => a - b);
     const maxSNo = validKeys.length > 0 ? validKeys[validKeys.length - 1] : 0;
     const bagsCount = totalBagsDetected && totalBagsDetected >= maxSNo ? totalBagsDetected : maxSNo;
+
+    // Recover missing serial slots using unmatched decimal weights from lines where serial was missed/garbled
+    const missingSerials: number[] = [];
+    for (let i = 1; i <= bagsCount; i++) {
+      if (!bagMap.has(i)) {
+        missingSerials.push(i);
+      }
+    }
+    if (missingSerials.length > 0 && unmatchedLineWeights.length > 0) {
+      const recoverCount = Math.min(missingSerials.length, unmatchedLineWeights.length);
+      for (let idx = 0; idx < recoverCount; idx++) {
+        bagMap.set(missingSerials[idx], unmatchedLineWeights[idx]);
+      }
+    }
+
     const slipBags: string[] = [];
 
     for (let i = 1; i <= bagsCount; i++) {
@@ -423,6 +537,7 @@ export function extractWeightsFromText(text: string): {
 
 interface TesseractWorkerLike {
   recognize: (image: string) => Promise<{ data?: { text?: string } }>;
+  setParameters?: (params: Record<string, string>) => Promise<unknown>;
   terminate: () => Promise<unknown>;
 }
 
@@ -504,11 +619,21 @@ export async function extractWeightsFromImage(
     if (onProgress) onProgress('Initializing OCR engine...', 15);
     const tesseract = await loadTesseractModule();
 
-    if (onProgress) onProgress('Loading recognition model...', 30);
+    if (onProgress) onProgress('Enhancing image clarity...', 20);
+    const ocrReadyImage = await preprocessImageForOcr(imageDataUrl);
+
+    if (onProgress) onProgress('Loading recognition model...', 35);
     worker = await tesseract.createWorker('eng');
+    if (typeof worker.setParameters === 'function') {
+      try {
+        await worker.setParameters({ preserve_interword_spaces: '1' });
+      } catch {
+        // ignore if unsupported by fallback CDN version
+      }
+    }
 
     if (onProgress) onProgress('Scanning receipt for serial weights...', 60);
-    const res = await worker.recognize(imageDataUrl);
+    const res = await worker.recognize(ocrReadyImage);
     detectedText = res?.data?.text || '';
 
     if (onProgress) onProgress('Finalizing bag analysis...', 90);

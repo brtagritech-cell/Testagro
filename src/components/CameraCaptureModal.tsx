@@ -21,6 +21,7 @@ import {
 import {
   compressImage,
   extractWeightsFromImage,
+  MIN_BAG_WEIGHT_KG,
   MAX_BAG_WEIGHT_KG,
   type OcrExtractionResult
 } from '../services/ocrService';
@@ -208,15 +209,15 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     setOcrProgress(10);
 
     try {
-      // 1. Compress image to clean JPEG (~90KB-140KB) preserving high-resolution print clarity
-      const compressed = await compressImage(dataUrl, 1600, 0.85);
+      // 1. Compress image for clean lightweight DB storage, while running OCR on crisp original dataUrl
+      const [compressed, result] = await Promise.all([
+        compressImage(dataUrl, 1600, 0.85),
+        extractWeightsFromImage(dataUrl, (status, percent) => {
+          setOcrStatus(status);
+          setOcrProgress(percent);
+        })
+      ]);
       setCapturedImage(compressed);
-
-      // 2. Extract weights using OCR (handles both thermal slip receipts and digital scale screens)
-      const result = await extractWeightsFromImage(compressed, (status, percent) => {
-        setOcrStatus(status);
-        setOcrProgress(percent);
-      });
       setOcrResult(result);
 
       if (result.error) {
@@ -388,7 +389,9 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
         )}
 
         {/* Main Camera Viewport / Photo Preview */}
-        <div className="flex-1 relative bg-black flex items-center justify-center overflow-hidden min-h-[260px]">
+        <div className={`relative bg-black flex items-center justify-center overflow-hidden ${
+          !capturedImage ? 'flex-1 min-h-[260px]' : 'shrink-0 h-[170px] sm:h-[210px]'
+        }`}>
           {!capturedImage ? (
             <>
               {/* Live Video Viewfinder */}
@@ -464,7 +467,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
               <img 
                 src={capturedImage} 
                 alt="Captured Slip" 
-                className="w-full h-full object-contain max-h-[340px]" 
+                className="w-full h-full object-contain" 
               />
 
               {/* OCR Processing Overlay with Live Progress */}
@@ -491,7 +494,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
         </div>
 
         {/* Bottom Section: Controls & Extracted Results Review */}
-        <div className="p-3.5 sm:p-4 bg-slate-900 border-t border-slate-800 shrink-0 space-y-3">
+        <div className="p-3.5 sm:p-4 bg-slate-900 border-t border-slate-800 flex-1 overflow-y-auto space-y-3">
           {!capturedImage ? (
             /* Live Camera Controls */
             <div className="flex items-center justify-around py-1">
@@ -544,7 +547,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
 
               {multiBags.length > 1 ? (
                 /* --- MULTI-BAG RECEIPT SLIP REVIEW TABLE --- */
-                <div className="space-y-2.5 max-h-[52vh] flex flex-col">
+                <div className="space-y-2.5 flex flex-col">
                   {/* Slip Summary Header Badge */}
                   <div className="bg-emerald-950/70 border border-emerald-700/80 p-2.5 rounded-2xl flex flex-col gap-2 shrink-0">
                     <div className="flex items-center justify-between gap-2">
@@ -590,30 +593,66 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
                         {Math.abs(multiGross - ocrResult.reportedGrossWeight) < 0.05 ? (
                           <span className="text-emerald-300 font-bold flex items-center gap-1">
                             <Check className="h-3.5 w-3.5 text-emerald-400" />
-                            <span>Total Gross & Slip Gross Match ({multiGross.toFixed(3)} kg)</span>
+                            <span>Total Gross &amp; Slip Gross Match ({multiGross.toFixed(3)} kg)</span>
                           </span>
-                        ) : (
-                          <div className="flex items-center justify-between w-full gap-2">
-                            <span className="text-amber-300 font-semibold flex items-center gap-1 text-[10px]">
-                              <AlertCircle className="h-3 w-3 text-amber-400 shrink-0" />
-                              <span>Diff: {(multiGross - ocrResult.reportedGrossWeight).toFixed(3)} kg</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const diff = ocrResult.reportedGrossWeight! - multiGross;
-                                if (multiBags.length > 0) {
-                                  const lastIdx = multiBags.length - 1;
-                                  const updatedLast = Math.max(0, (parseFloat(multiBags[lastIdx]) || 0) + diff);
-                                  handleMultiBagChange(lastIdx, updatedLast.toFixed(3));
-                                }
-                              }}
-                              className="px-2 py-0.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 rounded text-[10px] font-bold cursor-pointer shrink-0"
-                            >
-                              Match to Slip Gross ({ocrResult.reportedGrossWeight.toFixed(3)} kg)
-                            </button>
-                          </div>
-                        )}
+                        ) : (() => {
+                          const diff = ocrResult.reportedGrossWeight! - multiGross;
+                          const zeroIndices = multiBags
+                            .map((w, idx) => ((parseFloat(w) || 0) <= 0 ? idx : -1))
+                            .filter(idx => idx !== -1);
+                          const canFillMissing =
+                            zeroIndices.length > 0 &&
+                            diff > 0 &&
+                            diff / zeroIndices.length >= MIN_BAG_WEIGHT_KG &&
+                            diff / zeroIndices.length <= MAX_BAG_WEIGHT_KG;
+                          const canAdjustLast = zeroIndices.length === 0 && Math.abs(diff) <= 5;
+
+                          return (
+                            <div className="flex items-center justify-between w-full gap-2">
+                              <span className="text-amber-300 font-semibold flex items-center gap-1 text-[10px]">
+                                <AlertCircle className="h-3 w-3 text-amber-400 shrink-0" />
+                                <span>Diff: {(multiGross - ocrResult.reportedGrossWeight).toFixed(3)} kg</span>
+                              </span>
+                              {canFillMissing ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    let remaining = diff;
+                                    zeroIndices.forEach((zIdx, i) => {
+                                      const val = i === zeroIndices.length - 1
+                                        ? remaining
+                                        : Math.round((diff / zeroIndices.length) * 10) / 10;
+                                      remaining = Math.max(0, remaining - val);
+                                      handleMultiBagChange(zIdx, (Math.round(val * 10) / 10).toFixed(3));
+                                    });
+                                  }}
+                                  className="px-2 py-0.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 rounded text-[10px] font-bold cursor-pointer shrink-0"
+                                >
+                                  Fill {zeroIndices.length} Missing ({ocrResult.reportedGrossWeight.toFixed(3)} kg)
+                                </button>
+                              ) : canAdjustLast ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const lastIdx = multiBags.length - 1;
+                                    const updatedLast = Math.min(
+                                      MAX_BAG_WEIGHT_KG,
+                                      Math.max(0, (parseFloat(multiBags[lastIdx]) || 0) + diff)
+                                    );
+                                    handleMultiBagChange(lastIdx, (Math.round(updatedLast * 10) / 10).toFixed(3));
+                                  }}
+                                  className="px-2 py-0.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 rounded text-[10px] font-bold cursor-pointer shrink-0"
+                                >
+                                  Adjust Last Bag ({ocrResult.reportedGrossWeight.toFixed(3)} kg)
+                                </button>
+                              ) : (
+                                <span className="text-[10px] text-amber-200/80">
+                                  Enter missing bag weights manually
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
