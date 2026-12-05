@@ -34,6 +34,7 @@ import { EditTransactionModal } from './EditTransactionModal';
 import { AddTransactionModal } from './AddTransactionModal';
 import { DeleteConfirmModal } from './DeleteConfirmModal';
 import { SupabaseConnectModal } from './SupabaseConnectModal';
+import { USE_LOCAL_STORAGE_ONLY } from '../services/supabaseClient';
 
 const getTodayISTString = (): string => {
   try {
@@ -527,28 +528,35 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-0.5">
             <span className="text-xs text-slate-500">Control hub and transaction scheduler</span>
-            <button
-              type="button"
-              onClick={() => setIsSupabaseModalOpen(true)}
-              title="Click to configure Supabase Database connection"
-              className={`inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full select-none leading-none border uppercase tracking-wider font-mono transition-all hover:scale-105 cursor-pointer ${
-                isGoogleSheetsEnabled() 
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' 
-                  : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
-              }`}
-            >
-              {isGoogleSheetsEnabled() ? (
-                <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Supabase Connected ⚙️</span>
-                </>
-              ) : (
-                <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  <span>Local Mock Mode (Connect ⚡)</span>
-                </>
-              )}
-            </button>
+            {USE_LOCAL_STORAGE_ONLY ? (
+              <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full select-none leading-none border uppercase tracking-wider font-mono bg-emerald-50 text-emerald-700 border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>Local Storage Active</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsSupabaseModalOpen(true)}
+                title="Click to configure Supabase Database connection"
+                className={`inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full select-none leading-none border uppercase tracking-wider font-mono transition-all hover:scale-105 cursor-pointer ${
+                  isGoogleSheetsEnabled() 
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' 
+                    : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                }`}
+              >
+                {isGoogleSheetsEnabled() ? (
+                  <>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>Supabase Connected ⚙️</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    <span>Local Mock Mode (Connect ⚡)</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
@@ -571,7 +579,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       </div>
 
       {/* Supabase Sync Info Banner */}
-      {!isGoogleSheetsEnabled() && (
+      {!USE_LOCAL_STORAGE_ONLY && !isGoogleSheetsEnabled() && (
         <div className="p-3.5 sm:p-4 bg-amber-50/60 border border-amber-100/80 text-amber-800 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs leading-relaxed shadow-soft">
           <div className="flex items-start gap-3">
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
@@ -1374,9 +1382,11 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               <div className="flex items-center justify-between text-[11px]">
                 <div className="flex items-center gap-1.5 text-emerald-700 font-semibold">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Supabase Live Sync Connected</span>
+                  <span>{USE_LOCAL_STORAGE_ONLY ? 'Local Storage Active' : 'Supabase Live Sync Connected'}</span>
                 </div>
-                <span className="text-slate-400">All edits sync directly to database</span>
+                <span className="text-slate-400">
+                  {USE_LOCAL_STORAGE_ONLY ? 'Edits saved to browser localStorage' : 'All edits sync directly to database'}
+                </span>
               </div>
 
               <div className="flex gap-2">

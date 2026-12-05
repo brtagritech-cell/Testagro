@@ -26,6 +26,7 @@ import { type Transaction, isGoogleSheetsEnabled, getCurrentTenant } from '../se
 import { ViewWeightDetailsModal } from './ViewWeightDetailsModal';
 import { CameraCaptureModal } from './CameraCaptureModal';
 import { MAX_BAG_WEIGHT_KG } from '../services/ocrService';
+import { USE_LOCAL_STORAGE_ONLY } from '../services/supabaseClient';
 
 const getFirstThreeDigits = (num: number): number => {
   const intPartStr = Math.floor(num).toString();
@@ -620,7 +621,7 @@ export const SubUserDashboard: React.FC<SubUserDashboardProps> = ({
       </div>
 
       {/* Supabase Sync Warning Banner */}
-      {!isGoogleSheetsEnabled() && (
+      {!USE_LOCAL_STORAGE_ONLY && !isGoogleSheetsEnabled() && (
         <div className="p-3.5 sm:p-4 bg-amber-50/60 border border-amber-100/80 text-amber-800 rounded-2xl flex items-start gap-2.5 sm:gap-3 text-xs leading-relaxed shadow-soft">
           <AlertTriangle className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-0.5">

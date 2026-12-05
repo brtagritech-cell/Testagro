@@ -1,4 +1,4 @@
-import { supabase, getSupabaseCredentials } from './supabaseClient';
+import { supabase, getSupabaseCredentials, USE_LOCAL_STORAGE_ONLY } from './supabaseClient';
 
 export interface Transaction {
   timestamp: string;
@@ -88,6 +88,9 @@ const DEFAULT_TENANTS: TenantConfig[] = [
 ];
 
 export function isSupabaseEnabled(): boolean {
+  if (USE_LOCAL_STORAGE_ONLY) {
+    return false;
+  }
   const { url, anonKey } = getSupabaseCredentials();
   return !!(url && anonKey);
 }
@@ -305,6 +308,10 @@ export async function saveTenants(tenants: TenantConfig[]): Promise<{ success: b
     t.fullLink = `${window.location.origin}${window.location.pathname}#${t.subUrl}`;
   });
   localStorage.setItem(TENANTS_STORAGE_KEY, JSON.stringify(tenants));
+
+  if (!isSupabaseEnabled()) {
+    return { success: true, message: 'Branches saved to local storage.' };
+  }
   
   try {
     const res = await syncBranchesToSheet(tenants);
@@ -785,7 +792,7 @@ export async function addTransaction(
     }
     txs.push(newTx);
     saveMockTransactions(txs);
-    return { success: true, message: 'Added to local database (Mock Mode)', data: newTx };
+    return { success: true, message: 'Saved to local storage', data: newTx };
   }
 
   try {
@@ -898,7 +905,7 @@ export async function updateWeight(
       if (weightImage !== undefined && weightImage !== null) txs[index].weightImage = weightImage;
       
       saveMockTransactions(txs);
-      return { success: true, message: 'Ledger details updated in local database (Mock Mode)' };
+      return { success: true, message: 'Ledger details updated in local storage' };
     }
     return { success: false, message: 'Transaction ID not found in local database' };
   }

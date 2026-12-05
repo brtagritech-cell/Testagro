@@ -19,6 +19,7 @@ import {
 import { LogOut, LayoutDashboard, FileSpreadsheet, CheckCircle, AlertTriangle, X, Zap } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { SupabaseConnectModal } from './components/SupabaseConnectModal';
+import { USE_LOCAL_STORAGE_ONLY } from './services/supabaseClient';
 import { LogoutConfirmModal } from './components/LogoutConfirmModal';
 
 const getSubRouteStorageKey = (prefix: string) => {
@@ -413,14 +414,16 @@ function App() {
 
           {/* Header Action Buttons */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              onClick={() => setIsDbModalOpen(true)}
-              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700 bg-slate-100/80 hover:bg-emerald-50 rounded-xl transition-all border border-slate-200/50"
-              title="Cloud Database Connection"
-            >
-              <Zap className="h-3.5 w-3.5 text-amber-500" />
-              <span className="hidden md:inline">Database</span>
-            </button>
+            {!USE_LOCAL_STORAGE_ONLY && (
+              <button
+                onClick={() => setIsDbModalOpen(true)}
+                className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700 bg-slate-100/80 hover:bg-emerald-50 rounded-xl transition-all border border-slate-200/50"
+                title="Cloud Database Connection"
+              >
+                <Zap className="h-3.5 w-3.5 text-amber-500" />
+                <span className="hidden md:inline">Database</span>
+              </button>
+            )}
 
             {/* Log Out */}
             <button
@@ -487,14 +490,16 @@ function App() {
           <span className="text-[10px] mt-0.5 leading-none">Ledger</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setIsDbModalOpen(true)}
-          className="flex flex-col items-center justify-center py-1.5 px-3 rounded-xl text-slate-400 hover:text-emerald-600 font-medium transition-all app-tap min-w-[64px]"
-        >
-          <Zap className="h-5 w-5 text-amber-500" />
-          <span className="text-[10px] mt-0.5 leading-none">Database</span>
-        </button>
+        {!USE_LOCAL_STORAGE_ONLY && (
+          <button
+            type="button"
+            onClick={() => setIsDbModalOpen(true)}
+            className="flex flex-col items-center justify-center py-1.5 px-3 rounded-xl text-slate-400 hover:text-emerald-600 font-medium transition-all app-tap min-w-[64px]"
+          >
+            <Zap className="h-5 w-5 text-amber-500" />
+            <span className="text-[10px] mt-0.5 leading-none">Database</span>
+          </button>
+        )}
 
         <button
           type="button"

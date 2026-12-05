@@ -3,11 +3,18 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 export const SUPABASE_STORAGE_URL_KEY = 'agrosync_supabase_url';
 export const SUPABASE_STORAGE_KEY_KEY = 'agrosync_supabase_anon_key';
 
+// Toggle to run strictly on browser localStorage without Supabase network calls
+export const USE_LOCAL_STORAGE_ONLY = true;
+
 // Default Supabase project credentials for AgroSync
 export const DEFAULT_SUPABASE_URL = '';
 export const DEFAULT_SUPABASE_ANON_KEY = '';
 
 export function getSupabaseCredentials(): { url: string; anonKey: string; isCustom: boolean } {
+  if (USE_LOCAL_STORAGE_ONLY) {
+    return { url: '', anonKey: '', isCustom: false };
+  }
+
   const storedUrl = (localStorage.getItem(SUPABASE_STORAGE_URL_KEY) || '').trim();
   const storedKey = (localStorage.getItem(SUPABASE_STORAGE_KEY_KEY) || '').trim();
   

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ShieldCheck, User, Lock, AlertCircle, Settings, Zap } from 'lucide-react';
 import { getCurrentTenant, getCurrentSubUrl } from '../services/sheetService';
 import { SupabaseConnectModal } from './SupabaseConnectModal';
-import { getSupabaseCredentials } from '../services/supabaseClient';
+import { getSupabaseCredentials, USE_LOCAL_STORAGE_ONLY } from '../services/supabaseClient';
 
 interface LoginScreenProps {
   onLoginSuccess: (role: 'Owner' | 'Sub-User', subUserName?: string) => void;
@@ -132,34 +132,53 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onEnte
           </p>
         </div>
 
-        {/* Cloud Database Connection Banner / Trigger (User Screenshot Feature) */}
+        {/* Database Mode Banner */}
         <div className="mb-5">
-          <button
-            type="button"
-            onClick={() => setIsSupabaseModalOpen(true)}
-            className={`w-full p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all group ${
-              supabaseCreds.url && supabaseCreds.anonKey
-                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800 hover:bg-emerald-100/60'
-                : 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100/70 shadow-xs'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <span className={`p-1 rounded-lg ${supabaseCreds.url ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                <Zap className="h-3.5 w-3.5" />
-              </span>
-              <div className="text-left">
-                <span className="block leading-tight font-bold">
-                  {supabaseCreds.url && supabaseCreds.anonKey ? 'Cloud Database Connected' : '⚡ Connect Cloud Database'}
+          {USE_LOCAL_STORAGE_ONLY ? (
+            <div className="w-full p-2.5 rounded-xl border bg-emerald-50/70 border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="p-1 rounded-lg bg-emerald-100 text-emerald-700">
+                  <Zap className="h-3.5 w-3.5" />
                 </span>
-                <span className="text-[10px] text-slate-500 font-normal">
-                  {supabaseCreds.url ? 'Click to view / change credentials' : 'Paste Supabase API URL & Key'}
-                </span>
+                <div className="text-left">
+                  <span className="block leading-tight font-bold">Local Storage Server Active</span>
+                  <span className="text-[10px] text-emerald-700/80 font-normal">
+                    Data &amp; slip photos saved locally in browser storage
+                  </span>
+                </div>
               </div>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 uppercase">
+                Local DB
+              </span>
             </div>
-            <span className="text-[11px] font-bold underline decoration-slate-300 group-hover:decoration-current">
-              {supabaseCreds.url ? 'Config ⚙️' : 'Connect Now ➔'}
-            </span>
-          </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsSupabaseModalOpen(true)}
+              className={`w-full p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all group ${
+                supabaseCreds.url && supabaseCreds.anonKey
+                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800 hover:bg-emerald-100/60'
+                  : 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100/70 shadow-xs'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className={`p-1 rounded-lg ${supabaseCreds.url ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                  <Zap className="h-3.5 w-3.5" />
+                </span>
+                <div className="text-left">
+                  <span className="block leading-tight font-bold">
+                    {supabaseCreds.url && supabaseCreds.anonKey ? 'Cloud Database Connected' : '⚡ Connect Cloud Database'}
+                  </span>
+                  <span className="text-[10px] text-slate-500 font-normal">
+                    {supabaseCreds.url ? 'Click to view / change credentials' : 'Paste Supabase API URL & Key'}
+                  </span>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold underline decoration-slate-300 group-hover:decoration-current">
+                {supabaseCreds.url ? 'Config ⚙️' : 'Connect Now ➔'}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Role Selector Toggle */}

@@ -29,7 +29,7 @@ import {
 } from '../services/sheetService';
 import { SupabaseConnectModal } from './SupabaseConnectModal';
 import { LogoutConfirmModal } from './LogoutConfirmModal';
-import { getSupabaseCredentials } from '../services/supabaseClient';
+import { getSupabaseCredentials, USE_LOCAL_STORAGE_ONLY } from '../services/supabaseClient';
 
 interface AdminDashboardProps {
   onExitAdmin: () => void;
@@ -676,40 +676,55 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExitAdmin }) =
 
       <main className="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 space-y-4 sm:space-y-6">
         
-        {/* Supabase Connection Status Card */}
+        {/* Database Connection Status Card */}
         <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-100 shadow-soft space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Globe className="h-5 w-5 text-emerald-600 animate-pulse shrink-0" />
               <h3 className="text-xs sm:text-sm font-bold text-slate-800 uppercase tracking-wider">
-                Supabase Database Connection
+                {USE_LOCAL_STORAGE_ONLY ? 'Local Storage Database' : 'Supabase Database Connection'}
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsSupabaseModalOpen(true)}
-              className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Zap className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Configure / Paste Credentials</span>
-            </button>
+            {!USE_LOCAL_STORAGE_ONLY && (
+              <button
+                type="button"
+                onClick={() => setIsSupabaseModalOpen(true)}
+                className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Zap className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Configure / Paste Credentials</span>
+              </button>
+            )}
           </div>
           <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-            The application communicates directly with the Supabase PostgreSQL database. You can paste a new Project URL and API Key at any time without rebuilding.
+            {USE_LOCAL_STORAGE_ONLY
+              ? 'The application is running in Local Storage Mode. All branch configs, transactions, and slip images are persisted directly in browser localStorage.'
+              : 'The application communicates directly with the Supabase PostgreSQL database. You can paste a new Project URL and API Key at any time without rebuilding.'}
           </p>
           <div className="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200/50 flex flex-col gap-2 font-mono text-xs text-slate-700">
             <div>
-              <span className="text-slate-400 font-semibold uppercase text-[9px] block">Database URL</span>
-              <span className="font-semibold break-all text-[11px] sm:text-xs">{supabaseCreds.url || '🔴 Not Configured (Local Mock Mode)'}</span>
+              <span className="text-slate-400 font-semibold uppercase text-[9px] block">
+                {USE_LOCAL_STORAGE_ONLY ? 'Storage Engine' : 'Database URL'}
+              </span>
+              <span className="font-semibold break-all text-[11px] sm:text-xs">
+                {USE_LOCAL_STORAGE_ONLY
+                  ? 'Browser localStorage (Local Server Mode)'
+                  : (supabaseCreds.url || '🔴 Not Configured (Local Mock Mode)')}
+              </span>
             </div>
             <div>
               <span className="text-slate-400 font-semibold uppercase text-[9px] block">Connection Status</span>
               <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded border mt-1 uppercase ${
-                supabaseCreds.url && supabaseCreds.anonKey
+                USE_LOCAL_STORAGE_ONLY || (supabaseCreds.url && supabaseCreds.anonKey)
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
                   : 'bg-amber-50 text-amber-700 border-amber-200'
               }`}>
-                {supabaseCreds.url && supabaseCreds.anonKey ? (
+                {USE_LOCAL_STORAGE_ONLY ? (
+                  <>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>Local Storage Active</span>
+                  </>
+                ) : supabaseCreds.url && supabaseCreds.anonKey ? (
                   <>
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     <span>Connected</span>
@@ -849,7 +864,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExitAdmin }) =
                   <div className="sm:col-span-2">
                     <span className="text-slate-400 block font-semibold uppercase tracking-wider text-[10px]">Database Status</span>
                     <span className="text-emerald-800 font-semibold truncate block mt-0.5">
-                      {import.meta.env.VITE_SUPABASE_URL ? '🟢 SUPABASE ACTIVE' : '🔴 LOCAL MOCK MODE'}
+                      {USE_LOCAL_STORAGE_ONLY
+                        ? '🟢 LOCAL STORAGE ACTIVE'
+                        : (import.meta.env.VITE_SUPABASE_URL ? '🟢 SUPABASE ACTIVE' : '🔴 LOCAL MOCK MODE')}
                     </span>
                   </div>
                 </div>
